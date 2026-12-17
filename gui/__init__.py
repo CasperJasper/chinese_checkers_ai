@@ -1,6 +1,7 @@
 import math
 import sys
 import pygame
+from collections import deque
 
 # ==============================================================================
 # 1. WINDOW & LAYOUT CONSTANTS (Compact 1040x700 fit)
@@ -65,6 +66,9 @@ COLOR_BTN_UNDO = (78, 86, 98)
 COLOR_BTN_UNDO_HOVER = (98, 108, 122)
 COLOR_BTN_FORFEIT = (175, 55, 55)
 COLOR_BTN_FORFEIT_HOVER = (200, 70, 70)
+COLOR_VALID_MOVE = (46, 204, 113)       # Green highlight for valid move targets
+
+
 
 
 # ==============================================================================
@@ -112,6 +116,16 @@ BOARD_ZONES = {
         "bg_color": COLOR_HOME_PINK,
         "piece_color": COLOR_PIECE_PINK,
     },
+}
+
+# Maps each starting triangle to the opposite triangle that player must fill
+OPPOSITE_ZONES = {
+    "Top": "Bottom",
+    "Bottom": "Top",
+    "Top-Right": "Bottom-Left",
+    "Bottom-Left": "Top-Right",
+    "Top-Left": "Bottom-Right",
+    "Bottom-Right": "Top-Left",
 }
 
 # Quick lookup mapping player names to their piece color
@@ -183,6 +197,10 @@ def get_region_polygons() -> tuple[list[tuple[float, float]], dict[str, list[tup
       1. The central white hexagon (main board)
       2. Each of the 6 colored outer triangular player homes
     """
+    # All 6 adjacent step directions in axial (q, r) coordinates:
+    # East, West, South-East, North-West, North-East, South-West
+
+
     hex_corners_qr = [
         (0.0, -4.5),    # Top-Left corner of center hex
         (4.5, -4.5),    # Top-Right corner of center hex
@@ -206,8 +224,10 @@ def get_region_polygons() -> tuple[list[tuple[float, float]], dict[str, list[tup
         for zone, pts in triangles_qr.items()
     }
 
+    HEX_DIRECTIONS = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1)]
     return center_hex_poly, triangle_polys
 
+HEX_DIRECTIONS = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1)]
 
 # ==============================================================================
 # 5. MAIN GAME CONTROLLER CLASS
@@ -227,6 +247,16 @@ class ChineseCheckersFramework:
 
         # Precompute static board geometry
         self.nodes = generate_board_nodes()  # {(q, r): (pixel_x, pixel_y)}
+        # Precompute the 10 target (q, r) coordinates each active player must fill
+        self.goal_nodes: dict[str, set[tuple[int, int]]] = {}
+        for zone_name, cfg in BOARD_ZONES.items():
+            if cfg["active"]:
+                target_zone = OPPOSITE_ZONES[zone_name]
+                self.goal_nodes[cfg["owner"]] = {
+                    coord
+                    for coord in self.nodes
+                    if classify_node_zone(*coord) == target_zone
+                }
         self.center_hex_poly, self.triangle_polys = get_region_polygons()
         self.grid_edges = self._build_grid_edges()
 
@@ -248,6 +278,11 @@ class ChineseCheckersFramework:
         # Dictionary tracking what is at every board position:
         # board_state[(q, r)] -> "Player Red", "Player Blue", or None
         self.board_state: dict[tuple[int, int], str | None] = {}
+        # Set of all (q, r) coordinates currently holding ANY piece
+        self.occupied_positions: set[tuple[int, int]] = set()
+        # Cached valid destinations for whichever piece is currently selected
+        # Cached valid destinations for whichever piece is currently selected
+        self.valid_moves: list[tuple[int, int]] = []
         self.reset_board_pieces()
 
     def _build_grid_edges(self) -> list[tuple[tuple[float, float], tuple[float, float]]]:
@@ -277,6 +312,12 @@ class ChineseCheckersFramework:
             if zone in BOARD_ZONES and BOARD_ZONES[zone]["active"]:
                 self.board_state[coord] = BOARD_ZONES[zone]["owner"]
 
+        # Rebuild occupied set from the starting board layout
+        self.occupied_positions = {
+            coord for coord, occupant in self.board_state.items() if occupant is not None
+        }
+        self.valid_moves.clear()
+
         self.selected_node = None
         self.move_history.clear()
         self.winner = None
@@ -287,6 +328,16 @@ class ChineseCheckersFramework:
             self.current_turn = PLAYER_BLUE
         else:
             self.current_turn = PLAYER_RED
+
+    def check_winner(self, player: str) -> bool:
+        """
+        Returns True when every space in the player's opposite target triangle
+        is occupied by that player's own pieces.
+        """
+        target_coords = self.goal_nodes.get(player)
+        if not target_coords:
+            return False
+        return all(self.board_state[coord] == player for coord in target_coords)
 
     def undo_last_move(self):
         """
@@ -301,6 +352,9 @@ class ChineseCheckersFramework:
         self.board_state[from_node] = player
         self.board_state[to_node] = None
         self.current_turn = player
+        self.occupied_positions.discard(to_node)
+        self.occupied_positions.add(from_node)
+        self.valid_moves.clear()
         self.selected_node = None
         self.debug_message = f"Undid {player}: {to_node} -> {from_node}"
 
@@ -335,42 +389,127 @@ class ChineseCheckersFramework:
 
         return closest_node
 
+    def get_valid_moves(self, start_node: tuple[int, int]) -> list[tuple[int, int]]:
+        """
+        Computes every legal destination (q, r) from start_node and returns them
+        as a list of coordinate tuples:
+          1. Single-step moves to any empty directly adjacent space.
+          2. Jump moves over any occupied neighbor into the empty space directly
+             behind it, chained via BFS so multi-hop turns work automatically.
+        """
+        start_q, start_r = start_node
+        valid_moves: list[tuple[int, int]] = []
+
+        # --- 1. Single-step adjacent moves (cannot be chained with jumps) ---
+        for dq, dr in HEX_DIRECTIONS:
+            adj = (start_q + dq, start_r + dr)
+            if adj in self.nodes and adj not in self.occupied_positions:
+                valid_moves.append(adj)
+
+        # --- 2. Single & chained jumps (BFS) ---
+        # Keep visited as a set so jump chains never loop back or duplicate landings
+        visited: set[tuple[int, int]] = {start_node}
+        queue = deque([start_node])
+
+        while queue:
+            cur_q, cur_r = queue.popleft()
+            for dq, dr in HEX_DIRECTIONS:
+                mid = (cur_q + dq, cur_r + dr)           # Piece being jumped over
+                land = (cur_q + 2 * dq, cur_r + 2 * dr)  # Landing slot beyond it
+
+                if mid in self.occupied_positions and mid != start_node:
+                    if (
+                        land in self.nodes
+                        and land not in self.occupied_positions
+                        and land not in visited
+                    ):
+                        visited.add(land)
+                        valid_moves.append(land)
+                        queue.append(land)
+
+        return valid_moves
+
+    def get_all_valid_moves(
+            self, player: str | None = None
+    ) -> list[list[tuple[int, int]]]:
+        """
+        Returns a nested list of every legal move for the specified player as
+        [from_node, to_node] pairs, where each node is a (q, r) tuple.
+        Defaults to self.current_turn if no player is passed.
+        """
+        if player is None:
+            player = self.current_turn
+
+        all_moves: list[list[tuple[int, int]]] = []
+
+        for coord, occupant in self.board_state.items():
+            if occupant != player:
+                continue
+
+            for dest in self.get_valid_moves(coord):
+                all_moves.append([coord, dest])
+
+        return all_moves
+
     def handle_board_click(self, clicked_node: tuple[int, int]):
         """
-        Handles piece selection and unrestricted sandbox placement:
-        - Clicking your own piece selects (or deselects) it.
-        - With a piece selected, clicking ANY empty black square moves it there
-          and advances the turn.
+        Handles piece selection and enforces legal moves using self.valid_moves
+        and self.occupied_positions.
         """
+        if self.winner is not None:
+            return
         occupant = self.board_state[clicked_node]
 
         # Case 1: Clicked one of the current player's own pieces
         if occupant == self.current_turn:
             if self.selected_node == clicked_node:
                 self.selected_node = None
+                self.valid_moves.clear()
                 self.debug_message = f"Deselected piece at {clicked_node}."
             else:
                 self.selected_node = clicked_node
-                self.debug_message = f"Selected {self.current_turn} at {clicked_node}."
+                self.valid_moves = self.get_valid_moves(clicked_node)
+                self.debug_message = (
+                    f"Selected {clicked_node} ({len(self.valid_moves)} valid moves)."
+                )
             return
 
-        # Case 2: Clicked an empty square while a piece is selected -> Move anywhere
+        # Case 2: Clicked an empty square while a piece is selected
         if occupant is None and self.selected_node is not None:
+            if clicked_node not in self.valid_moves:
+                self.debug_message = f"Invalid move: cannot reach {clicked_node}."
+                return
+
             from_node = self.selected_node
             to_node = clicked_node
 
-            # Update board tracking dictionary
+            # Update board dictionary AND occupied positions tracker
             self.board_state[from_node] = None
             self.board_state[to_node] = self.current_turn
+            self.occupied_positions.discard(from_node)
+            self.occupied_positions.add(to_node)
 
             # Record move so Undo can reverse it
             self.move_history.append((from_node, to_node, self.current_turn))
 
             moved_player = self.current_turn
             self.selected_node = None
+            self.valid_moves.clear()
+
+            # Check win condition before switching turns
+            if self.check_winner(moved_player):
+                self.winner = moved_player
+                self.debug_message = f"{moved_player} wins! Click anywhere to restart."
+
             self.switch_turn()
             self.debug_message = f"{moved_player} moved {from_node} -> {to_node}"
             return
+
+        # Case 3: Feedback for clicking out of turn or clicking empty space first
+        if occupant is not None and occupant != self.current_turn:
+            self.debug_message = f"Wait! It is {self.current_turn}'s turn."
+        else:
+            self.debug_message = f"Select a {self.current_turn} piece first."
 
         # Case 3: Helpful feedback if clicking out of turn or empty space first
         if occupant is not None and occupant != self.current_turn:
@@ -389,15 +528,20 @@ class ChineseCheckersFramework:
         pygame.draw.circle(self.screen, turn_color, (38, 28), 10)
         pygame.draw.circle(self.screen, COLOR_BLACK, (38, 28), 10, 2)
 
-        turn_surface = self.font_title.render(
-            f"Turn: {self.current_turn}", True, COLOR_TEXT_LIGHT
-        )
+        turn_text = "Game Over" if self.winner else f"Turn: {self.current_turn}"
+        turn_surface = self.font_title.render(turn_text, True, COLOR_TEXT_LIGHT)
         self.screen.blit(turn_surface, (58, 14))
 
-        # Placeholder winner display on the top-right of the board area
-        winner_label = self.winner if self.winner else "None (Placeholder)"
+        # Winner display on the top-right of the board area
+        if self.winner:
+            winner_label = self.winner
+            winner_color = COLOR_SELECT_RING
+        else:
+            winner_label = "None"
+            winner_color = COLOR_TEXT_MUTED
+
         winner_surface = self.font_subtitle.render(
-            f"Winner: {winner_label}", True, COLOR_TEXT_MUTED
+            f"Winner: {winner_label}", True, winner_color
         )
         winner_rect = winner_surface.get_rect(right=BOARD_AREA_WIDTH - 24, centery=28)
         self.screen.blit(winner_surface, winner_rect)
@@ -512,7 +656,9 @@ class ChineseCheckersFramework:
         pygame.draw.rect(self.screen, forfeit_color, self.forfeit_button_rect, border_radius=8)
         pygame.draw.rect(self.screen, COLOR_BLACK, self.forfeit_button_rect, 2, border_radius=8)
 
-        forfeit_label = self.font_subtitle.render("Forfeit (Restart)", True, COLOR_TEXT_LIGHT)
+        btn_label = "Play Again" if self.winner else "Forfeit (Restart)"
+        forfeit_label = self.font_subtitle.render(btn_label, True, COLOR_TEXT_LIGHT)
+
         self.screen.blit(
             forfeit_label, forfeit_label.get_rect(center=self.forfeit_button_rect.center)
         )
@@ -563,12 +709,26 @@ class ChineseCheckersFramework:
     def run(self):
         running = True
         while running:
+
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_w:
+                    # Debug shortcut: put all 10 Red pieces in Bottom and trigger win
+                    self.board_state = {coord: None for coord in self.nodes}
+                    for coord in self.goal_nodes[PLAYER_RED]:
+                        self.board_state[coord] = PLAYER_RED
+                    self.occupied_positions = set(self.goal_nodes[PLAYER_RED])
+                    if self.check_winner(PLAYER_RED):
+                        self.winner = PLAYER_RED
+                        self.debug_message = f"{PLAYER_RED} wins! Click anywhere to restart."
 
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     mouse_pos = event.pos
+
+                    if self.winner is not None:
+                        self.forfeit_and_restart()
+                        continue
 
                     # Check sidebar button clicks first
                     if self.undo_button_rect.collidepoint(mouse_pos):
