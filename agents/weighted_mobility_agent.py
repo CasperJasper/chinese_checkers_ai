@@ -1,5 +1,6 @@
 from gui.board import PLAYER_BLUE, PLAYER_RED
-from agents.evaluation import *
+from agents.evaluation import distance_score, goal_distances
+from search.search import choose_move
 
 
 def distance_mobility_score(own_distances, opponent_distances, own_move_origins, opponent_move_origins, *, mobility_weight=0.5,):
@@ -28,3 +29,12 @@ def evaluate_mobility(board, player):
         (src for src, _ in board.get_all_valid_moves(player)),
         (src for src, _ in board.get_all_valid_moves(opponent)),
     )
+def choose_mobility_move(board, depth=2):
+    # Return a (src, dst) move for the current player
+    move, _, _ = choose_move(
+        board,
+        board.current_turn,
+        depth=depth,
+        evaluate=evaluate_mobility,
+    )
+    return move
