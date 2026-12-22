@@ -16,7 +16,7 @@ def goal_distances(
     ]
 
 def distance_score(distances: list[int]) -> float:
-    # Score one side. The higher the better.
+    # Score one side. The higher, the better.
     return -sum(distances)
 
 def positional_score(
@@ -25,3 +25,5 @@ def positional_score(
     # Score one side, with extra weight on the farthest marble.
     farthest = max(distances, default=0)
     return distance_score(distances) - straggler_weight *farthest**2
+
+
