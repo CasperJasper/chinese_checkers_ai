@@ -2,6 +2,7 @@ import math
 import sys
 import pygame
 
+from agents import random_agent
 from board import BOARD_ZONES, PLAYER_BLUE, PLAYER_RED, Board
 
 # ==============================================================================
@@ -69,6 +70,9 @@ PLAYER_PIECE_COLORS = {
     cfg["owner"]: ZONE_PIECE_COLORS[zone] for zone, cfg in BOARD_ZONES.items()
 }
 
+AGENT_OFFENSIVE = "Offensive"
+AGENT_DEFENSIVE = "Random"
+
 # Selection, move highlights & UI colors
 COLOR_SELECT_RING = (255, 215, 0)       # Gold ring around selected piece
 COLOR_VALID_MOVE = (46, 204, 113)       # Green dot for valid move destinations
@@ -78,6 +82,10 @@ COLOR_BTN_UNDO = (78, 86, 98)
 COLOR_BTN_UNDO_HOVER = (98, 108, 122)
 COLOR_BTN_FORFEIT = (175, 55, 55)
 COLOR_BTN_FORFEIT_HOVER = (200, 70, 70)
+COLOR_BTN_AGENT = (78, 86, 98)
+COLOR_BTN_AGENT_HOVER = (98, 108, 122)
+COLOR_BTN_AGENT_ACTIVE = (46, 150, 105)
+COLOR_BTN_AGENT_ACTIVE_HOVER = (58, 172, 122)
 
 
 # ==============================================================================
@@ -153,10 +161,24 @@ class ChineseCheckersUI:
         btn_x = BOARD_AREA_WIDTH + 30
         btn_width = SIDEBAR_WIDTH - 60
         btn_height = 44
-        self.undo_button_rect = pygame.Rect(btn_x, 165, btn_width, btn_height)
-        self.forfeit_button_rect = pygame.Rect(btn_x, 222, btn_width, btn_height)
+        agent_btn_height = 40
+        self.agent = None
+        self.ai_player: str = PLAYER_BLUE  # Which side the agent controls
+        self.ai_move_delay_ms: int = 350  # Brief pause before moving (in ms)
+        self.ai_move_ready_at: int | None = None
+        self.offensive_button_rect = pygame.Rect(btn_x, 176, btn_width, agent_btn_height)
+        self.defensive_button_rect = pygame.Rect(btn_x, 224, btn_width, agent_btn_height)
+        self.agent_buttons = [
+            (AGENT_OFFENSIVE, self.offensive_button_rect),
+            (AGENT_DEFENSIVE, self.defensive_button_rect),
+        ]
 
-        # UI-only selection state (does not live inside board.py)
+        # Shifted down to make room for the two agent buttons
+        self.undo_button_rect = pygame.Rect(btn_x, 284, btn_width, btn_height)
+        self.forfeit_button_rect = pygame.Rect(btn_x, 338, btn_width, btn_height)
+
+        # UI-only selection state (None = Human vs. Human)
+        self.selected_agent: str | None = None
         self.selected_node: tuple[int, int] | None = None
         self.valid_moves: list[tuple[int, int]] = []
         self.debug_message: str = f"Click a {self.board.current_turn} piece to select it."
@@ -188,28 +210,83 @@ class ChineseCheckersUI:
                 closest_node = coord
         return closest_node
 
-    def handle_undo(self):
-        """Asks Board to revert the last move and clears UI highlights."""
-        undone = self.board.undo_last_move()
+    def handle_select_agent(self, agent_name: str):
+        """
+        Selects an agent to play against. Clicking the currently active agent
+        again switches back to Human vs. Human mode (None).
+        """
+        if self.selected_agent == agent_name:
+            self.selected_agent = None
+            self.debug_message = "Agent cleared: Human vs. Human mode."
+        else:
+            self.selected_agent = agent_name
+            self.debug_message = f"Selected {agent_name} agent (ready to hook up)."
+            self.agent = random_agent.RandomAgent()
         self.selected_node = None
         self.valid_moves.clear()
+        self.ai_move_ready_at = None
 
+    def handle_ai_turn(self):
+        """
+        Pulls all legal moves for the AI player, passes ONLY that list to
+        self.agent, and applies the chosen [from_node, to_node] move.
+        """
+        legal_moves = self.board.get_all_valid_moves(self.ai_player)
+
+        # Safety guard so random.choice([]) can't crash if a player is boxed in
+        if not legal_moves:
+            self.board.switch_turn()
+            self.ai_move_ready_at = None
+            self.debug_message = f"{self.ai_player} has no legal moves (turn skipped)."
+            return
+
+        # Replace choose_move(...) with the method name your agent class uses
+        chosen_move = self.agent.choose_move(legal_moves)
+        from_node, to_node = chosen_move
+        moved, status_msg = self.board.make_move(from_node, to_node)
+
+        self.selected_node = None
+        self.valid_moves.clear()
+        self.ai_move_ready_at = None
+        self.debug_message = (
+            f"[{self.selected_agent}] {status_msg}" if moved else status_msg
+        )
+
+    def handle_undo(self):
+        """Reverts the last move; when playing an agent, also undoes its reply."""
+        undone = self.board.undo_last_move()
         if undone is None:
             self.debug_message = "Nothing to undo."
-        else:
-            from_node, to_node, player = undone
-            self.debug_message = f"Undid {player}: {to_node} -> {from_node}"
+            return
+
+        # If undoing landed back on the AI's turn, step back one more move
+        if (
+            self.selected_agent is not None
+            and self.board.current_turn == self.ai_player
+            and self.board.move_history
+        ):
+            undone = self.board.undo_last_move()
+
+        self.selected_node = None
+        self.valid_moves.clear()
+        self.ai_move_ready_at = None
+
+        from_node, to_node, player = undone
+        self.debug_message = f"Undid to {player}'s turn ({to_node} -> {from_node})."
 
     def handle_forfeit_restart(self):
         """Asks Board to swap starter & reset, then clears UI state."""
         self.board.forfeit_and_restart()
         self.selected_node = None
         self.valid_moves.clear()
+        self.ai_move_ready_at = None
         self.debug_message = f"Match restarted! {self.board.starting_player} goes first."
 
     def handle_board_click(self, clicked_node: tuple[int, int]):
         """Delegates validation and state updates to self.board."""
         if self.board.winner is not None:
+            return
+        if self.selected_agent is not None and self.board.current_turn == self.ai_player:
             return
 
         occupant = self.board.get_piece_at(clicked_node)
@@ -323,6 +400,8 @@ class ChineseCheckersUI:
 
     def draw_sidebar(self):
         """Renders controls, live stats, and debug info on the right panel."""
+
+
         sidebar_rect = pygame.Rect(BOARD_AREA_WIDTH, 0, SIDEBAR_WIDTH, WINDOW_HEIGHT)
         pygame.draw.rect(self.screen, COLOR_SIDEBAR_BG, sidebar_rect)
         pygame.draw.line(
@@ -358,6 +437,38 @@ class ChineseCheckersUI:
         self.screen.blit(moves_txt, (x_pad, 90))
         self.screen.blit(pieces_txt, (x_pad, 116))
 
+        opponent_label = self.selected_agent if self.selected_agent else "Human (2P)"
+        agent_header = self.font_body.render(
+            f"Opponent: {opponent_label}", True, COLOR_TEXT_LIGHT
+        )
+        self.screen.blit(agent_header, (x_pad, 150))
+
+        for agent_name, rect in self.agent_buttons:
+            is_active = self.selected_agent == agent_name
+            is_hovered = rect.collidepoint(mouse_pos)
+
+            if is_active:
+                btn_color = (
+                    COLOR_BTN_AGENT_ACTIVE_HOVER
+                    if is_hovered
+                    else COLOR_BTN_AGENT_ACTIVE
+                )
+                border_color = COLOR_SELECT_RING
+                border_width = 3
+            else:
+                btn_color = COLOR_BTN_AGENT_HOVER if is_hovered else COLOR_BTN_AGENT
+                border_color = COLOR_BLACK
+                border_width = 2
+
+            pygame.draw.rect(self.screen, btn_color, rect, border_radius=8)
+            pygame.draw.rect(
+                self.screen, border_color, rect, border_width, border_radius=8
+            )
+
+            label_text = f"{agent_name} (Active)" if is_active else f"{agent_name} Agent"
+            label_surf = self.font_subtitle.render(label_text, True, COLOR_TEXT_LIGHT)
+            self.screen.blit(label_surf, label_surf.get_rect(center=rect.center))
+
         # --- UNDO BUTTON ---
         undo_hovered = self.undo_button_rect.collidepoint(mouse_pos)
         undo_color = COLOR_BTN_UNDO_HOVER if undo_hovered else COLOR_BTN_UNDO
@@ -380,20 +491,20 @@ class ChineseCheckersUI:
         )
 
         # --- DEBUG / TRACKER BOX ---
-        debug_box = pygame.Rect(x_pad, 292, SIDEBAR_WIDTH - 44, 165)
+        debug_box = pygame.Rect(x_pad, 402, SIDEBAR_WIDTH - 44, 165)
         pygame.draw.rect(self.screen, (36, 40, 46), debug_box, border_radius=8)
         pygame.draw.rect(self.screen, COLOR_SIDEBAR_DIVIDER, debug_box, 2, border_radius=8)
 
         dbg_title = self.font_subtitle.render("Debug & Board Tracker", True, COLOR_TEXT_LIGHT)
-        self.screen.blit(dbg_title, (x_pad + 12, 304))
+        self.screen.blit(dbg_title, (x_pad + 12, 414))
 
         sel_str = str(self.selected_node) if self.selected_node else "None"
         sel_txt = self.font_small.render(f"Selected (q, r): {sel_str}", True, COLOR_TEXT_MUTED)
         occ_txt = self.font_small.render(
             f"Occupied Slots: {len(self.board.occupied_positions)}", True, COLOR_TEXT_MUTED
         )
-        self.screen.blit(sel_txt, (x_pad + 12, 334))
-        self.screen.blit(occ_txt, (x_pad + 12, 352))
+        self.screen.blit(sel_txt, (x_pad + 12, 444))
+        self.screen.blit(occ_txt, (x_pad + 12, 462))
 
         # Word-wrap debug status message
         words = self.debug_message.split()
@@ -475,7 +586,11 @@ class ChineseCheckersUI:
                         self.handle_forfeit_restart()
                         continue
 
-                    if self.undo_button_rect.collidepoint(mouse_pos):
+                    if self.offensive_button_rect.collidepoint(mouse_pos):
+                        self.handle_select_agent(AGENT_OFFENSIVE)
+                    elif self.defensive_button_rect.collidepoint(mouse_pos):
+                        self.handle_select_agent(AGENT_DEFENSIVE)
+                    elif self.undo_button_rect.collidepoint(mouse_pos):
                         self.handle_undo()
                     elif self.forfeit_button_rect.collidepoint(mouse_pos):
                         self.handle_forfeit_restart()
@@ -483,6 +598,19 @@ class ChineseCheckersUI:
                         clicked_node = self.get_clicked_node(mouse_pos)
                         if clicked_node is not None:
                             self.handle_board_click(clicked_node)
+
+            if (
+                    self.selected_agent is not None
+                    and self.board.winner is None
+                    and self.board.current_turn == self.ai_player
+            ):
+                now = pygame.time.get_ticks()
+                if self.ai_move_ready_at is None:
+                    self.ai_move_ready_at = now + self.ai_move_delay_ms
+                elif now >= self.ai_move_ready_at:
+                    self.handle_ai_turn()
+            else:
+                self.ai_move_ready_at = None
 
             self.screen.fill(COLOR_WINDOW_BG)
             self.draw_top_banner()
