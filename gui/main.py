@@ -4,7 +4,7 @@ import pygame
 
 from agents import random_agent, weighted_mobility_agent
 from agents.hop_agent import HopAgent
-from board import BOARD_ZONES, PLAYER_BLUE, PLAYER_RED, Board
+from gui.board import BOARD_ZONES, PLAYER_BLUE, PLAYER_RED, Board
 
 # ==============================================================================
 # 1. WINDOW & LAYOUT CONSTANTS (Compact 1040x700 fit)
