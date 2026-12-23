@@ -183,7 +183,6 @@ class ChineseCheckersUI:
         self.ai_move_delay_ms: int = 250  # Delay between AI moves (in ms)
         self.ai_move_ready_at: int | None = None
 
-        # Separate HopAgent instances so state_visits/temp don't collide
         self.hop_agents = {
             PLAYER_RED: HopAgent(),
             PLAYER_BLUE: HopAgent(),
