@@ -1,10 +1,10 @@
 game,pair,seed,matchup,depth_limit,budget_ms,turn_cap,opening_plies,red,blue,winner,end_reason,plies
 1,0,42,distance vs mobility,2,0,200,8,distance,mobility,distance,win,127
-2,0,42,distance vs mobility,2,0,200,8,mobility,distance,,cap,200
+2,0,42,distance vs mobility,2,0,200,8,mobility,distance,mobility,win,161
 3,1,43,distance vs mobility,2,0,200,8,distance,mobility,,cap,200
 4,1,43,distance vs mobility,2,0,200,8,mobility,distance,,cap,200
 5,2,44,distance vs mobility,2,0,200,8,distance,mobility,distance,win,135
-6,2,44,distance vs mobility,2,0,200,8,mobility,distance,,cap,200
+6,2,44,distance vs mobility,2,0,200,8,mobility,distance,mobility,win,137
 7,3,45,distance vs mobility,2,0,200,8,distance,mobility,,cap,200
 8,3,45,distance vs mobility,2,0,200,8,mobility,distance,,cap,200
 9,4,46,distance vs mobility,2,0,200,8,distance,mobility,distance,win,135
@@ -12,7 +12,7 @@ game,pair,seed,matchup,depth_limit,budget_ms,turn_cap,opening_plies,red,blue,win
 11,5,47,distance vs mobility,2,0,200,8,distance,mobility,,cap,200
 12,5,47,distance vs mobility,2,0,200,8,mobility,distance,,cap,200
 13,6,48,distance vs mobility,2,0,200,8,distance,mobility,distance,win,131
-14,6,48,distance vs mobility,2,0,200,8,mobility,distance,distance,win,152
+14,6,48,distance vs mobility,2,0,200,8,mobility,distance,mobility,win,139
 15,7,49,distance vs mobility,2,0,200,8,distance,mobility,distance,win,131
 16,7,49,distance vs mobility,2,0,200,8,mobility,distance,distance,win,140
 17,8,50,distance vs mobility,2,0,200,8,distance,mobility,,cap,200

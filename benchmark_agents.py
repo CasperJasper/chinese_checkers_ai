@@ -102,6 +102,8 @@ def play(board, sides, args, game_id, pair, game_seed, games, moves):
             move = rng.choice(sorted({tuple(move) for move in legal}))
         elif agent == "hop":
             move = hop.choose_move(legal, board)
+        elif agent == "mobility" and not args.time_ms:
+            move = mobility.choose_mobility_move(board, depth=args.depth)
         elif args.time_ms:
             move, nodes, depth = timed_move(
                 board, player, EVALUATORS[agent], args.time_ms, args.depth, legal

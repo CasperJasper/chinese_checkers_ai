@@ -1,0 +1,3 @@
+game,pair,seed,matchup,depth_limit,budget_ms,turn_cap,opening_plies,red,blue,winner,end_reason,plies
+1,0,42,hop vs mobility,2,0,200,8,hop,mobility,hop,win,155
+2,0,42,hop vs mobility,2,0,200,8,mobility,hop,hop,win,158

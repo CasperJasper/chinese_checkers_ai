@@ -1,0 +1,3 @@
+game,pair,seed,matchup,depth_limit,budget_ms,turn_cap,opening_plies,red,blue,winner,end_reason,plies
+1,0,42,hop vs distance,2,0,200,8,hop,distance,distance,win,128
+2,0,42,hop vs distance,2,0,200,8,distance,hop,distance,win,105
