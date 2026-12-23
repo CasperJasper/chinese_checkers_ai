@@ -17,12 +17,9 @@ def evaluate_mobility(board, player):
     # Score a position using goal distance and movable marbles
     opponent = PLAYER_BLUE if player == PLAYER_RED else PLAYER_RED
 
-    own_distances = goal_distances(
-        board.get_player_pieces(player), board.goal_nodes[player]
-    )
-    opponent_distances = goal_distances(
-        board.get_player_pieces(opponent), board.goal_nodes[opponent]
-    )
+    own_distances = remaining_goal_distances(board, player)
+    opponent_distances = remaining_goal_distances(board, opponent)
+
     return distance_mobility_score(
         own_distances,
         opponent_distances,
@@ -38,3 +35,12 @@ def choose_mobility_move(board, depth=2):
         evaluate=evaluate_mobility,
     )
     return move
+def remaining_goal_distances(board, player):
+    pieces = board.get_player_pieces(player)
+    goal = board.goal_nodes[player]
+    unfilled = goal.difference(pieces)
+
+    outside = [piece for piece in pieces if piece not in goal]
+    if not outside:
+        return []
+    return goal_distances(outside, unfilled)
