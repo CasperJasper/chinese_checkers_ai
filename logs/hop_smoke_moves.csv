@@ -1,0 +1,9 @@
+game,pair,seed,matchup,depth_limit,budget_ms,turn_cap,opening_plies,ply,player,agent,source,destination,ms,search_calls,completed_depth
+1,0,42,hop vs mobility,2,0,4,8,1,Player Red,hop,"(2, -5)","(1, -4)",0.3464,,
+1,0,42,hop vs mobility,2,0,4,8,2,Player Blue,mobility,"(-3, 6)","(-3, 4)",8.9522,66,2
+1,0,42,hop vs mobility,2,0,4,8,3,Player Red,hop,"(4, -7)","(0, -3)",0.2247,,
+1,0,42,hop vs mobility,2,0,4,8,4,Player Blue,mobility,"(-2, 6)","(-2, 4)",95.2532,581,2
+2,0,42,hop vs mobility,2,0,4,8,1,Player Red,mobility,"(3, -6)","(3, -4)",8.7903,55,2
+2,0,42,hop vs mobility,2,0,4,8,2,Player Blue,hop,"(-4, 5)","(-3, 4)",0.1421,,
+2,0,42,hop vs mobility,2,0,4,8,3,Player Red,mobility,"(2, -6)","(2, -4)",20.7777,149,2
+2,0,42,hop vs mobility,2,0,4,8,4,Player Blue,hop,"(-4, 7)","(-2, 3)",0.2095,,
