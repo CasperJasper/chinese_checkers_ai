@@ -1,0 +1,21 @@
+game,pair,seed,matchup,depth_limit,budget_ms,turn_cap,opening_plies,red,blue,winner,end_reason,plies
+1,0,42,hop vs distance,2,0,200,8,hop,distance,distance,win,128
+2,0,42,hop vs distance,2,0,200,8,distance,hop,distance,win,105
+3,1,43,hop vs distance,2,0,200,8,hop,distance,hop,win,147
+4,1,43,hop vs distance,2,0,200,8,distance,hop,distance,win,121
+5,2,44,hop vs distance,2,0,200,8,hop,distance,hop,win,131
+6,2,44,hop vs distance,2,0,200,8,distance,hop,distance,win,113
+7,3,45,hop vs distance,2,0,200,8,hop,distance,hop,win,107
+8,3,45,hop vs distance,2,0,200,8,distance,hop,distance,win,95
+9,4,46,hop vs distance,2,0,200,8,hop,distance,hop,win,109
+10,4,46,hop vs distance,2,0,200,8,distance,hop,distance,win,93
+11,5,47,hop vs distance,2,0,200,8,hop,distance,,cap,200
+12,5,47,hop vs distance,2,0,200,8,distance,hop,distance,win,117
+13,6,48,hop vs distance,2,0,200,8,hop,distance,distance,win,106
+14,6,48,hop vs distance,2,0,200,8,distance,hop,distance,win,125
+15,7,49,hop vs distance,2,0,200,8,hop,distance,hop,win,135
+16,7,49,hop vs distance,2,0,200,8,distance,hop,distance,win,123
+17,8,50,hop vs distance,2,0,200,8,hop,distance,distance,win,130
+18,8,50,hop vs distance,2,0,200,8,distance,hop,distance,win,139
+19,9,51,hop vs distance,2,0,200,8,hop,distance,distance,win,110
+20,9,51,hop vs distance,2,0,200,8,distance,hop,distance,win,99

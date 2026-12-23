@@ -1,0 +1,21 @@
+game,pair,seed,matchup,depth_limit,budget_ms,turn_cap,opening_plies,red,blue,winner,end_reason,plies
+1,0,42,hop vs mobility,2,0,200,8,hop,mobility,hop,win,155
+2,0,42,hop vs mobility,2,0,200,8,mobility,hop,hop,win,158
+3,1,43,hop vs mobility,2,0,200,8,hop,mobility,mobility,win,106
+4,1,43,hop vs mobility,2,0,200,8,mobility,hop,mobility,win,131
+5,2,44,hop vs mobility,2,0,200,8,hop,mobility,hop,win,161
+6,2,44,hop vs mobility,2,0,200,8,mobility,hop,mobility,win,137
+7,3,45,hop vs mobility,2,0,200,8,hop,mobility,hop,win,107
+8,3,45,hop vs mobility,2,0,200,8,mobility,hop,hop,win,114
+9,4,46,hop vs mobility,2,0,200,8,hop,mobility,hop,win,109
+10,4,46,hop vs mobility,2,0,200,8,mobility,hop,hop,win,146
+11,5,47,hop vs mobility,2,0,200,8,hop,mobility,,cap,200
+12,5,47,hop vs mobility,2,0,200,8,mobility,hop,mobility,win,123
+13,6,48,hop vs mobility,2,0,200,8,hop,mobility,hop,win,129
+14,6,48,hop vs mobility,2,0,200,8,mobility,hop,mobility,win,123
+15,7,49,hop vs mobility,2,0,200,8,hop,mobility,mobility,win,110
+16,7,49,hop vs mobility,2,0,200,8,mobility,hop,hop,win,168
+17,8,50,hop vs mobility,2,0,200,8,hop,mobility,hop,win,181
+18,8,50,hop vs mobility,2,0,200,8,mobility,hop,mobility,win,147
+19,9,51,hop vs mobility,2,0,200,8,hop,mobility,hop,win,129
+20,9,51,hop vs mobility,2,0,200,8,mobility,hop,hop,win,140
